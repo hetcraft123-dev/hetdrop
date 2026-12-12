@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080810">
+<title>HetDrop · Traspaso de archivos</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:#080810; --bg2:#0e0e1a; --bg3:#141422; --bg4:#1a1a2e;
+    --border:#252540; --border2:#30305a;
+    --text:#dcdcf0; --muted:#7070a8;
+    --accent:#6c63ff; --accent2:#8b85ff; --glow:rgba(108,99,255,.35);
+    --ok:#51cf66; --warn:#ffa94d; --bad:#ff6b6b;
+    --r:14px;
+  }
+  html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:'Syne',sans-serif}
+  body{background:radial-gradient(1200px 600px at 50% -200px, rgba(108,99,255,.12), transparent 70%), var(--bg)}
+  ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+  button{font-family:inherit;cursor:pointer;border:none}
+  .mono{font-family:'DM Mono',monospace}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 28px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50;background:rgba(8,8,16,.88);backdrop-filter:blur(12px)}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.5px}
+  .logo-mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--accent),#b06cff);display:grid;place-items:center;box-shadow:0 0 18px var(--glow)}
+  .logo-mark svg{width:16px;height:16px}
+  .hdr-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+  .chip{display:flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--border);border-radius:999px;font-size:12px;color:var(--muted);background:var(--bg2)}
+  .chip b{color:var(--text);font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .dot.syncing{background:var(--warn);box-shadow:0 0 8px var(--warn);animation:pulse 1s infinite}
+  .dot.offline{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  @keyframes pulse{50%{opacity:.35}}
+  .icon-btn{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:7px 11px;border-radius:9px;font-size:12px;transition:.15s}
+  .icon-btn:hover{color:var(--text);border-color:var(--border2)}
+
+  main{max-width:880px;margin:0 auto;padding:28px 20px 80px}
+
+  .drop{position:relative;border:2px dashed var(--border2);border-radius:20px;padding:46px 20px;text-align:center;background:linear-gradient(180deg,var(--bg2),var(--bg));transition:.2s;cursor:pointer;outline:none}
+  .drop:hover,.drop:focus-visible{border-color:var(--accent)}
+  .drop.over{border-color:var(--accent2);background:rgba(108,99,255,.08);box-shadow:0 0 0 6px rgba(108,99,255,.12), 0 0 40px var(--glow);transform:scale(1.01)}
+  .drop-ic{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;background:var(--bg4);border:1px solid var(--border2)}
+  .drop-ic svg{width:28px;height:28px;stroke:var(--accent2)}
+  .drop h2{font-size:22px;font-weight:700;letter-spacing:-.3px}
+  .drop p{color:var(--muted);font-size:14px;margin-top:6px}
+  .drop .hint{margin-top:14px;display:inline-flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  kbd{font-family:'DM Mono',monospace;font-size:11px;padding:3px 7px;border-radius:6px;background:var(--bg4);border:1px solid var(--border2);color:var(--text)}
+  #fileInput{display:none}
+
+  .row{display:flex;gap:12px;margin-top:14px;align-items:stretch;flex-wrap:wrap}
+  .note{flex:1;min-width:240px;display:flex;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:8px}
+  .note textarea{flex:1;resize:none;height:42px;background:transparent;border:none;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;padding:6px 8px;outline:none}
+  .note textarea::placeholder{color:var(--muted)}
+  .btn{background:var(--accent);color:#fff;font-weight:600;font-size:13px;padding:0 16px;border-radius:10px;transition:.15s}
+  .btn:hover{background:var(--accent2)}
+  .ttl{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:0 12px;font-size:12px;color:var(--muted)}
+  .ttl select{background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:6px 8px;font-family:inherit;font-size:12px;outline:none}
+
+  .list-hdr{display:flex;justify-content:space-between;align-items:baseline;margin:34px 2px 12px}
+  .list-hdr h3{font-size:15px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:var(--muted)}
+  .list-hdr span{font-size:12px;color:var(--muted)}
+  .list{display:flex;flex-direction:column;gap:10px}
+  .empty{text-align:center;color:var(--muted);font-size:14px;padding:34px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg2)}
+
+  .item{display:flex;align-items:center;gap:14px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;position:relative;overflow:hidden;animation:in .25s ease}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}}
+  .item.new{border-color:var(--accent);box-shadow:0 0 20px var(--glow)}
+  .badge{width:46px;height:52px;border-radius:9px;flex-shrink:0;display:grid;place-items:end center;padding-bottom:7px;font-family:'DM Mono',monospace;font-size:10px;font-weight:500;color:#fff;position:relative;clip-path:polygon(0 0,72% 0,100% 22%,100% 100%,0 100%)}
+  .badge::after{content:"";position:absolute;top:0;right:0;width:28%;height:22%;background:rgba(255,255,255,.28)}
+  .info{flex:1;min-width:0}
+  .name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .text-prev{font-family:'DM Mono',monospace;font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:66px;overflow:hidden;color:var(--text)}
+  .meta{font-size:12px;color:var(--muted);margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+  .meta .from{color:var(--accent2)}
+  .acts{display:flex;gap:6px;flex-shrink:0}
+  .a{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:9px;font-size:12px;font-weight:600;transition:.15s;display:flex;align-items:center;gap:6px}
+  .a:hover{border-color:var(--accent);color:#fff}
+  .a.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .a.primary:hover{background:var(--accent2)}
+  .a.del:hover{border-color:var(--bad);color:var(--bad)}
+  .a:disabled{opacity:.45;pointer-events:none}
+  .bar{position:absolute;left:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--accent),#b06cff);transition:width .2s}
+
+  .overlay{position:fixed;inset:0;z-index:100;background:rgba(5,5,10,.85);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:20px}
+  .overlay.open{display:flex}
+  .card{width:100%;max-width:420px;background:var(--bg2);border:1px solid var(--border2);border-radius:20px;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .card h2{font-size:22px;font-weight:800;letter-spacing:-.4px}
+  .card p{color:var(--muted);font-size:13.5px;line-height:1.55;margin:8px 0 18px}
+  .card label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px;font-weight:600}
+  .card input{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:10px;color:var(--text);padding:12px;font-family:'DM Mono',monospace;font-size:14px;outline:none}
+  .card input:focus{border-color:var(--accent)}
+  .card .btn{width:100%;height:46px;margin-top:20px;font-size:14px}
+  .card .small{font-size:11.5px;color:var(--muted);margin-top:12px;line-height:1.5}
+
+  .banner{display:none;margin-bottom:18px;padding:14px 16px;border-radius:12px;border:1px solid var(--bad);background:rgba(255,107,107,.08);font-size:13px;line-height:1.55}
+  .banner.show{display:block}
+  .banner code{font-family:'DM Mono',monospace;font-size:12px;background:var(--bg);padding:2px 6px;border-radius:5px}
+  .banner pre{font-family:'DM Mono',monospace;font-size:12px;background:var(--bg);padding:10px;border-radius:8px;margin-top:8px;overflow:auto}
+
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(30px);opacity:0;background:var(--bg4);border:1px solid var(--border2);color:var(--text);padding:11px 18px;border-radius:12px;font-size:13px;transition:.25s;z-index:200;pointer-events:none;max-width:90vw}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:600px){
+    header{padding:14px 16px}
+    .chip.room{display:none}
+    .item{flex-wrap:wrap}
+    .acts{width:100%;justify-content:flex-end}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6 9l6-6 6 6M4 21h16"/></svg></div>
+    HetDrop
+  </div>
+  <div class="hdr-right">
+    <div class="chip"><span class="dot syncing" id="syncDot"></span><span id="syncTxt">Conectando…</span></div>
+    <div class="chip"><span>Equipo</span><b id="devName">—</b></div>
+    <button class="icon-btn" id="settingsBtn" title="Cambiar clave o nombre">⚙ Ajustes</button>
+  </div>
+</header>
+
+<main>
+  <div class="banner" id="banner"></div>
+
+  <div class="drop" id="drop" tabindex="0">
+    <div class="drop-ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg></div>
+    <h2>Suelta tus archivos aquí</h2>
+    <p>o haz clic para elegirlos · Excel, PDF, Word, imágenes, ZIP… hasta 50 MB c/u</p>
+    <div class="hint"><kbd>Ctrl</kbd><kbd>V</kbd><span style="color:var(--muted);font-size:12px;align-self:center">también pega capturas y archivos copiados</span></div>
+    <input type="file" id="fileInput" multiple>
+  </div>
+
+  <div class="row">
+    <div class="note">
+      <textarea id="noteTxt" placeholder="Texto o link rápido…  (Ctrl+Enter para enviar)"></textarea>
+      <button class="btn" id="noteBtn">Enviar</button>
+    </div>
+    <div class="ttl">Se borra en
+      <select id="ttlSel">
+        <option value="3600000">1 hora</option>
+        <option value="86400000" selected>24 horas</option>
+        <option value="604800000">7 días</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="list-hdr"><h3>En el buzón</h3><span id="count"></span></div>
+  <div class="list" id="list"><div class="empty">Cargando…</div></div>
+</main>
+
+<!-- SETUP -->
+<div class="overlay" id="setup">
+  <div class="card">
+    <h2>Configura este equipo</h2>
+    <p>Usa la <b>misma clave</b> en las dos PCs y verán el mismo buzón. Solo se pide una vez por equipo. Los archivos viajan cifrados con esta clave.</p>
+    <label for="passIn">Clave del buzón</label>
+    <input id="passIn" type="password" autocomplete="off" placeholder="mínimo 6 caracteres">
+    <label for="nameIn">Nombre de este equipo</label>
+    <input id="nameIn" type="text" maxlength="24" placeholder="Ej: PC Oficina">
+    <button class="btn" id="saveSetup">Entrar al buzón</button>
+    <div class="small">Si olvidas la clave no pasa nada: pon una nueva en ambos equipos. Los archivos de la clave anterior se borran solos al expirar.</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, onSnapshot,
+         query, where, Bytes, writeBatch }
+  from "https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore.js";
+
+// ── FIREBASE (mismo proyecto que tu Kanban / To-Do) ────────────────────
+const firebaseConfig = {
+  apiKey:            "AIzaSyDetXdN-ujotpEY7HNJMQB2JEOYooLxpkk",
+  authDomain:        "todo-hetcraft.firebaseapp.com",
+  projectId:         "todo-hetcraft",
+  storageBucket:     "todo-hetcraft.firebasestorage.app",
+  messagingSenderId: "225738970824",
+  appId:             "1:225738970824:web:f3a5c8432a9c3c6595f7fd"
+};
+const app = initializeApp(firebaseConfig);
+const db  = getFirestore(app);
+
+const FILES  = "drop_files";
+const CHUNKS = "drop_chunks";
+const CHUNK  = 900 * 1024;          // < 1 MiB por documento de Firestore
+const MAX    = 50 * 1024 * 1024;    // 50 MB por archivo
+
+// ── HELPERS ────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const te = new TextEncoder(), td = new TextDecoder();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k,v) => { try { localStorage.setItem(k,v); } catch {} };
+
+function fmtSize(n){
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n/1024).toFixed(0) + " KB";
+  return (n/1048576).toFixed(1) + " MB";
+}
+function fmtAgo(ms){
+  const s = Math.max(0, (Date.now()-ms)/1000);
+  if (s < 60) return "ahora";
+  if (s < 3600) return `hace ${Math.floor(s/60)} min`;
+  if (s < 86400) return `hace ${Math.floor(s/3600)} h`;
+  return `hace ${Math.floor(s/86400)} d`;
+}
+function fmtLeft(ms){
+  const s = Math.max(0, (ms-Date.now())/1000);
+  if (s < 3600) return `${Math.ceil(s/60)} min`;
+  if (s < 86400) return `${Math.round(s/3600)} h`;
+  return `${Math.round(s/86400)} d`;
+}
+let toastT;
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2800); }
+function beep(){
+  try{ const a=new (window.AudioContext||window.webkitAudioContext)(); const o=a.createOscillator(), g=a.createGain();
+    o.type="sine"; o.frequency.setValueAtTime(880,a.currentTime); o.frequency.setValueAtTime(1320,a.currentTime+.08);
+    g.gain.setValueAtTime(.12,a.currentTime); g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.3);
+    o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime+.3);}catch{}
+}
+async function pool(n, size, fn){
+  let next = 0;
+  const workers = Array.from({length: Math.min(size, n)}, async () => { while (next < n) { const i = next++; await fn(i); } });
+  await Promise.all(workers);
+}
+function setSync(state, txt){ const d=$("syncDot"); d.className="dot"+(state?" "+state:""); $("syncTxt").textContent=txt; }
+
+const TYPES = {
+  xls:["#1f9d55","XLS"], xlsx:["#1f9d55","XLSX"], csv:["#1f9d55","CSV"], xlsm:["#1f9d55","XLSM"],
+  doc:["#2b6fd6","DOC"], docx:["#2b6fd6","DOCX"], txt:["#5c6a8a","TXT"], rtf:["#2b6fd6","RTF"],
+  pdf:["#e03e3e","PDF"], ppt:["#e2732b","PPT"], pptx:["#e2732b","PPTX"],
+  png:["#9b5de5","PNG"], jpg:["#9b5de5","JPG"], jpeg:["#9b5de5","JPG"], gif:["#9b5de5","GIF"], webp:["#9b5de5","WEBP"],
+  zip:["#c99a12","ZIP"], rar:["#c99a12","RAR"], "7z":["#c99a12","7Z"],
+  json:["#3aa6a0","JSON"], xml:["#3aa6a0","XML"], sql:["#3aa6a0","SQL"], feature:["#3aa6a0","FEAT"],
+  mp4:["#d6336c","MP4"], mp3:["#d6336c","MP3"]
+};
+function badgeFor(name, kind){
+  if (kind === "text") return ["#6c63ff","TXT"];
+  const ext = (name.split(".").pop()||"").toLowerCase();
+  return TYPES[ext] || ["#4a4a6a", (ext.slice(0,4)||"FILE").toUpperCase()];
+}
+
+// ── CRYPTO (AES-GCM con la clave del buzón) ────────────────────────────
+let KEY = null, ROOM = null;
+async function initCrypto(pass){
+  const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  KEY = await crypto.subtle.deriveKey(
+    { name:"PBKDF2", salt: te.encode("hetdrop-v1-salt"), iterations: 200000, hash:"SHA-256" },
+    base, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]);
+  ROOM = hex(await crypto.subtle.digest("SHA-256", te.encode("hetdrop-room:" + pass))).slice(0, 32);
+}
+async function encrypt(u8){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, KEY, u8));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+}
+async function decrypt(u8){
+  return new Uint8Array(await crypto.subtle.decrypt({ name:"AES-GCM", iv:u8.slice(0,12) }, KEY, u8.slice(12)));
+}
+const encMeta = async obj => Bytes.fromUint8Array(await encrypt(te.encode(JSON.stringify(obj))));
+const decMeta = async b => JSON.parse(td.decode(await decrypt(b.toUint8Array())));
+
+// ── STATE ──────────────────────────────────────────────────────────────
+const items = new Map();     // id → { id, ...doc, meta }
+const local = new Map();     // id → { up?:0..1, down?:0..1 }
+const seen  = new Set();
+let firstLoad = true, unsub = null, DEVICE = "";
+
+// ── RENDER ─────────────────────────────────────────────────────────────
+function render(){
+  const arr = [...items.values()].filter(x => x.meta).sort((a,b) => b.createdAt - a.createdAt);
+  $("count").textContent = arr.length ? `${arr.length} elemento${arr.length>1?"s":""}` : "";
+  if (!arr.length){ $("list").innerHTML = `<div class="empty">El buzón está vacío. Sube algo desde cualquiera de tus equipos.</div>`; return; }
+  $("list").innerHTML = arr.map(it => {
+    const [col, lab] = badgeFor(it.meta.name || "", it.kind);
+    const l = local.get(it.id) || {};
+    const uploading = it.status !== "ready";
+    const prog = l.up ?? l.down ?? (uploading ? (it.progress||0) : null);
+    const mine = it.from === DEVICE;
+    const fromTxt = mine ? "desde este equipo" : `desde ${esc(it.from||"otro equipo")}`;
+    const main = it.kind === "text"
+      ? `<div class="text-prev">${esc(it.meta.text)}</div>`
+      : `<div class="name" title="${esc(it.meta.name)}">${esc(it.meta.name)}</div>`;
+    const status = uploading ? `<span style="color:var(--warn)">subiendo ${Math.round((prog||0)*100)}%</span>`
+                 : l.down != null ? `<span style="color:var(--accent2)">descargando ${Math.round(l.down*100)}%</span>` : "";
+    const acts = it.kind === "text"
+      ? `<button class="a primary" data-act="copy" data-id="${it.id}">Copiar</button>`
+      : `<button class="a primary" data-act="down" data-id="${it.id}" ${uploading||l.down!=null?"disabled":""}>↓ Descargar</button>`;
+    return `<div class="item ${it._new?"new":""}">
+      <div class="badge" style="background:${col}">${lab}</div>
+      <div class="info">${main}
+        <div class="meta">${it.kind!=="text"?`<span class="mono">${fmtSize(it.meta.size)}</span>`:""}
+          <span class="from">${fromTxt}</span><span>${fmtAgo(it.createdAt)}</span>
+          <span>· se borra en ${fmtLeft(it.expiresAt)}</span> ${status}</div>
+      </div>
+      <div class="acts">${acts}<button class="a del" data-act="del" data-id="${it.id}" title="Eliminar">✕</button></div>
+      ${prog!=null ? `<div class="bar" style="width:${(prog*100).toFixed(1)}%"></div>` : ""}
+    </div>`;
+  }).join("");
+}
+
+$("list").addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const it = items.get(b.dataset.id); if (!it) return;
+  if (b.dataset.act === "down") downloadItem(it);
+  if (b.dataset.act === "del")  { await deleteItem(it); toast("Eliminado"); }
+  if (b.dataset.act === "copy") {
+    try { await navigator.clipboard.writeText(it.meta.text); toast("Copiado al portapapeles"); }
+    catch { toast("No se pudo copiar"); }
+  }
+});
+
+// ── LISTEN ─────────────────────────────────────────────────────────────
+function listen(){
+  if (unsub) unsub();
+  items.clear(); seen.clear(); firstLoad = true;
+  setSync("syncing","Conectando…");
+  unsub = onSnapshot(query(collection(db, FILES), where("room","==",ROOM)), async snap => {
+    let fresh = 0;
+    for (const ch of snap.docChanges()){
+      const id = ch.doc.id;
+      if (ch.type === "removed"){ items.delete(id); continue; }
+      const d = ch.doc.data();
+      const prev = items.get(id);
+      let meta = prev?.meta;
+      if (!meta){ try { meta = await decMeta(d.meta); } catch { meta = null; } }
+      const it = { id, ...d, meta, _new: prev?._new };
+      if (!firstLoad && !seen.has(id) && d.from !== DEVICE){ it._new = true; fresh++; setTimeout(()=>{ it._new=false; render(); }, 6000); }
+      seen.add(id);
+      items.set(id, it);
+    }
+    firstLoad = false;
+    setSync("", "Sincronizado");
+    if (fresh){ beep(); toast(fresh>1 ? `Llegaron ${fresh} elementos nuevos` : "Llegó algo nuevo al buzón"); }
+    cleanup(); render();
+  }, err => {
+    console.error(err);
+    setSync("offline","Sin conexión");
+    if (err.code === "permission-denied") showRulesBanner();
+  });
+}
+
+function showRulesBanner(){
+  const b = $("banner"); b.classList.add("show");
+  b.innerHTML = `<b>Firebase está bloqueando el buzón.</b> Ve a Firebase Console → proyecto <code>todo-hetcraft</code> → Firestore → <b>Reglas</b> y agrega dentro de <code>match /databases/{database}/documents { … }</code>:
+  <pre>match /drop_files/{id}  { allow read, write: if true; }
+match /drop_chunks/{id} { allow read, write: if true; }</pre>Publica y recarga esta página.`;
+}
+
+// ── UPLOAD ─────────────────────────────────────────────────────────────
+const ttl = () => Number($("ttlSel").value);
+
+async function uploadFile(file){
+  if (file.size > MAX){ toast(`"${file.name}" pesa más de 50 MB`); return; }
+  const id = crypto.randomUUID();
+  const n = Math.max(1, Math.ceil(file.size / CHUNK));
+  const now = Date.now();
+  local.set(id, { up: 0 });
+  try{
+    setSync("syncing","Subiendo…");
+    await setDoc(doc(db, FILES, id), {
+      room: ROOM, kind: "file", status: "uploading", progress: 0, chunks: n,
+      from: DEVICE, createdAt: now, expiresAt: now + ttl(),
+      meta: await encMeta({ name: file.name || "archivo", type: file.type || "", size: file.size })
+    });
+    let done = 0, lastPush = 0;
+    await pool(n, 3, async i => {
+      const u8 = new Uint8Array(await file.slice(i*CHUNK, (i+1)*CHUNK).arrayBuffer());
+      await setDoc(doc(db, CHUNKS, `${id}_${i}`), { room: ROOM, fileId: id, i, data: Bytes.fromUint8Array(await encrypt(u8)) });
+      done++; local.set(id, { up: done/n }); render();
+      if (done/n - lastPush >= 0.15 && done < n){ lastPush = done/n; updateDoc(doc(db, FILES, id), { progress: lastPush }).catch(()=>{}); }
+    });
+    await updateDoc(doc(db, FILES, id), { status: "ready", progress: 1 });
+    local.delete(id); render(); toast(`✓ ${file.name} listo en el buzón`);
+  } catch (e){
+    console.error(e); local.delete(id);
+    toast(`Error subiendo ${file.name}`);
+    if (e.code === "permission-denied") showRulesBanner();
+    const it = items.get(id); if (it) deleteItem(it).catch(()=>{});
+  }
+}
+
+async function uploadMany(files){
+  for (const f of files) await uploadFile(f);
+}
+
+async function sendText(){
+  const text = $("noteTxt").value.trim(); if (!text) return;
+  if (text.length > 400000){ toast("Texto demasiado largo; mejor súbelo como archivo"); return; }
+  const id = crypto.randomUUID(), now = Date.now();
+  try{
+    await setDoc(doc(db, FILES, id), {
+      room: ROOM, kind: "text", status: "ready", progress: 1, chunks: 0,
+      from: DEVICE, createdAt: now, expiresAt: now + ttl(),
+      meta: await encMeta({ name: "Nota", text })
+    });
+    $("noteTxt").value = ""; toast("Texto enviado");
+  } catch(e){ console.error(e); toast("Error enviando el texto"); if (e.code==="permission-denied") showRulesBanner(); }
+}
+
+// ── DOWNLOAD ───────────────────────────────────────────────────────────
+async function downloadItem(it){
+  const n = it.chunks, parts = new Array(n); let done = 0;
+  local.set(it.id, { down: 0 }); render();
+  try{
+    await pool(n, 4, async i => {
+      const s = await getDoc(doc(db, CHUNKS, `${it.id}_${i}`));
+      if (!s.exists()) throw new Error("Falta una parte del archivo");
+      parts[i] = await decrypt(s.data().data.toUint8Array());
+      done++; local.set(it.id, { down: done/n }); render();
+    });
+    const blob = new Blob(parts, { type: it.meta.type || "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = it.meta.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast(`↓ ${it.meta.name}`);
+  } catch(e){ console.error(e); toast("No se pudo descargar: " + (e.message||"error")); }
+  local.delete(it.id); render();
+}
+
+// ── DELETE / EXPIRE ────────────────────────────────────────────────────
+async function deleteItem(it){
+  const refs = [];
+  for (let i = 0; i < (it.chunks||0); i++) refs.push(doc(db, CHUNKS, `${it.id}_${i}`));
+  refs.push(doc(db, FILES, it.id));
+  for (let k = 0; k < refs.length; k += 400){
+    const b = writeBatch(db);
+    refs.slice(k, k+400).forEach(r => b.delete(r));
+    await b.commit();
+  }
+}
+const deleting = new Set();
+function cleanup(){
+  const now = Date.now();
+  for (const it of items.values()){
+    const expired = it.expiresAt < now;
+    const stuck = it.status !== "ready" && !local.has(it.id) && now - it.createdAt > 2*3600000;
+    if ((expired || stuck) && !deleting.has(it.id)){
+      deleting.add(it.id);
+      deleteItem(it).catch(()=>{}).finally(()=>deleting.delete(it.id));
+    }
+  }
+}
+setInterval(() => { cleanup(); render(); }, 60000);
+
+// ── INPUTS: click, drag & drop, Ctrl+V ─────────────────────────────────
+const drop = $("drop");
+drop.addEventListener("click", () => $("fileInput").click());
+drop.addEventListener("keydown", e => { if (e.key==="Enter"||e.key===" "){ e.preventDefault(); $("fileInput").click(); } });
+$("fileInput").addEventListener("change", e => { uploadMany([...e.target.files]); e.target.value = ""; });
+let dragDepth = 0;
+window.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; drop.classList.add("over"); });
+window.addEventListener("dragleave", e => { e.preventDefault(); if (--dragDepth <= 0){ dragDepth=0; drop.classList.remove("over"); } });
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => {
+  e.preventDefault(); dragDepth = 0; drop.classList.remove("over");
+  const files = [...(e.dataTransfer?.files||[])]; if (files.length) uploadMany(files);
+});
+window.addEventListener("paste", e => {
+  if (!ROOM) return;
+  const files = [...(e.clipboardData?.files||[])];
+  if (files.length){
+    e.preventDefault();
+    const named = files.map(f => (f.name && f.name !== "image.png") ? f
+      : new File([f], `captura-${new Date().toISOString().slice(0,19).replace(/[T:]/g,"-")}.png`, { type: f.type }));
+    uploadMany(named);
+  }
+});
+$("noteBtn").addEventListener("click", sendText);
+$("noteTxt").addEventListener("keydown", e => { if (e.key==="Enter" && (e.ctrlKey||e.metaKey)){ e.preventDefault(); sendText(); } });
+$("ttlSel").value = lsGet("hetdrop_ttl") || "86400000";
+$("ttlSel").addEventListener("change", e => lsSet("hetdrop_ttl", e.target.value));
+
+// ── SETUP / AJUSTES ────────────────────────────────────────────────────
+function openSetup(){
+  $("passIn").value = lsGet("hetdrop_pass") || "";
+  $("nameIn").value = lsGet("hetdrop_name") || "";
+  $("setup").classList.add("open"); setTimeout(()=>$("passIn").focus(), 50);
+}
+async function start(pass, name){
+  DEVICE = name; $("devName").textContent = name;
+  await initCrypto(pass);
+  listen();
+}
+$("saveSetup").addEventListener("click", async () => {
+  const pass = $("passIn").value.trim();
+  const name = $("nameIn").value.trim() || ("Equipo-" + Math.random().toString(36).slice(2,6).toUpperCase());
+  if (pass.length < 6){ toast("La clave debe tener al menos 6 caracteres"); return; }
+  lsSet("hetdrop_pass", pass); lsSet("hetdrop_name", name);
+  $("setup").classList.remove("open");
+  await start(pass, name);
+});
+$("passIn").addEventListener("keydown", e => { if (e.key==="Enter") $("nameIn").focus(); });
+$("nameIn").addEventListener("keydown", e => { if (e.key==="Enter") $("saveSetup").click(); });
+$("settingsBtn").addEventListener("click", openSetup);
+
+const savedPass = lsGet("hetdrop_pass");
+if (savedPass) start(savedPass, lsGet("hetdrop_name") || "Equipo");
+else openSetup();
+</script>
+</body>
+</html>

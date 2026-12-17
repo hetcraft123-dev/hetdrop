@@ -58,6 +58,11 @@
   .ttl{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:0 12px;font-size:12px;color:var(--muted)}
   .ttl select{background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:6px 8px;font-family:inherit;font-size:12px;outline:none}
 
+  .quota{margin-top:14px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px}
+  .quota-top{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:8px}
+  .quota-bar{height:6px;border-radius:4px;background:var(--bg4);overflow:hidden}
+  .quota-bar div{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--accent),#b06cff);transition:width .3s}
+  .quota.warn .quota-bar div{background:var(--warn)} .quota.full .quota-bar div{background:var(--bad)}
   .list-hdr{display:flex;justify-content:space-between;align-items:baseline;margin:34px 2px 12px}
   .list-hdr h3{font-size:15px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:var(--muted)}
   .list-hdr span{font-size:12px;color:var(--muted)}
@@ -130,7 +135,7 @@
   <div class="drop" id="drop" tabindex="0">
     <div class="drop-ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg></div>
     <h2>Suelta tus archivos aquí</h2>
-    <p>o haz clic para elegirlos · Excel, PDF, Word, imágenes, ZIP… hasta 50 MB c/u</p>
+    <p>o haz clic para elegirlos · Excel, PDF, Word, imágenes, ZIP… hasta 200 MB c/u</p>
     <div class="hint"><kbd>Ctrl</kbd><kbd>V</kbd><span style="color:var(--muted);font-size:12px;align-self:center">también pega capturas y archivos copiados</span></div>
     <input type="file" id="fileInput" multiple>
   </div>
@@ -147,6 +152,12 @@
         <option value="604800000">7 días</option>
       </select>
     </div>
+    <label class="ttl" style="cursor:pointer"><input type="checkbox" id="autoDel" style="accent-color:var(--accent)"> Borrar al descargar</label>
+  </div>
+
+  <div class="quota" id="quota">
+    <div class="quota-top"><span>Espacio del buzón</span><span class="mono" id="quotaTxt">—</span></div>
+    <div class="quota-bar"><div id="quotaFill"></div></div>
   </div>
 
   <div class="list-hdr"><h3>En el buzón</h3><span id="count"></span></div>
@@ -190,7 +201,8 @@ const db  = getFirestore(app);
 const FILES  = "drop_files";
 const CHUNKS = "drop_chunks";
 const CHUNK  = 900 * 1024;          // < 1 MiB por documento de Firestore
-const MAX    = 50 * 1024 * 1024;    // 50 MB por archivo
+const MAX    = 200 * 1024 * 1024;   // 200 MB por archivo
+const BUDGET = 850 * 1024 * 1024;   // tope del buzón (el plan gratis tiene 1 GB, compartido con el Kanban)
 
 // ── HELPERS ────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -278,6 +290,10 @@ let firstLoad = true, unsub = null, DEVICE = "";
 function render(){
   const arr = [...items.values()].filter(x => x.meta).sort((a,b) => b.createdAt - a.createdAt);
   $("count").textContent = arr.length ? `${arr.length} elemento${arr.length>1?"s":""}` : "";
+  const used = usedBytes(), pct = Math.min(100, used / BUDGET * 100);
+  $("quotaTxt").textContent = `${fmtSize(used)} de ${fmtSize(BUDGET)} · libre ${fmtSize(Math.max(0, BUDGET - used))}`;
+  $("quotaFill").style.width = pct.toFixed(1) + "%";
+  $("quota").className = "quota" + (pct > 90 ? " full" : pct > 70 ? " warn" : "");
   if (!arr.length){ $("list").innerHTML = `<div class="empty">El buzón está vacío. Sube algo desde cualquiera de tus equipos.</div>`; return; }
   $("list").innerHTML = arr.map(it => {
     const [col, lab] = badgeFor(it.meta.name || "", it.kind);
@@ -357,10 +373,28 @@ match /drop_chunks/{id} { allow read, write: if true; }</pre>Publica y recarga e
 
 // ── UPLOAD ─────────────────────────────────────────────────────────────
 const ttl = () => Number($("ttlSel").value);
+const pending = new Map();   // subidas en curso de este equipo → bytes
+function usedBytes(){
+  let s = 0;
+  for (const it of items.values()) if (it.meta && it.kind === "file" && !pending.has(it.id)) s += it.meta.size || 0;
+  for (const b of pending.values()) s += b;
+  return s;
+}
+async function retry(fn, tries = 4){
+  for (let k = 1; ; k++){
+    try { return await fn(); }
+    catch (e){ if (k >= tries || e.code === "permission-denied") throw e; await new Promise(r => setTimeout(r, 800 * k)); }
+  }
+}
+window.addEventListener("beforeunload", e => { if (pending.size){ e.preventDefault(); e.returnValue = ""; } });
 
 async function uploadFile(file){
-  if (file.size > MAX){ toast(`"${file.name}" pesa más de 50 MB`); return; }
+  if (file.size > MAX){ toast(`"${file.name}" pesa más de 200 MB`); return; }
+  if (usedBytes() + file.size > BUDGET){
+    toast(`No hay espacio para "${file.name}" (${fmtSize(file.size)}). Borra algo del buzón primero.`); return;
+  }
   const id = crypto.randomUUID();
+  pending.set(id, file.size);
   const n = Math.max(1, Math.ceil(file.size / CHUNK));
   const now = Date.now();
   local.set(id, { up: 0 });
@@ -372,16 +406,17 @@ async function uploadFile(file){
       meta: await encMeta({ name: file.name || "archivo", type: file.type || "", size: file.size })
     });
     let done = 0, lastPush = 0;
-    await pool(n, 3, async i => {
+    await pool(n, 4, async i => {
       const u8 = new Uint8Array(await file.slice(i*CHUNK, (i+1)*CHUNK).arrayBuffer());
-      await setDoc(doc(db, CHUNKS, `${id}_${i}`), { room: ROOM, fileId: id, i, data: Bytes.fromUint8Array(await encrypt(u8)) });
+      const data = Bytes.fromUint8Array(await encrypt(u8));
+      await retry(() => setDoc(doc(db, CHUNKS, `${id}_${i}`), { room: ROOM, fileId: id, i, data }));
       done++; local.set(id, { up: done/n }); render();
       if (done/n - lastPush >= 0.15 && done < n){ lastPush = done/n; updateDoc(doc(db, FILES, id), { progress: lastPush }).catch(()=>{}); }
     });
     await updateDoc(doc(db, FILES, id), { status: "ready", progress: 1 });
-    local.delete(id); render(); toast(`✓ ${file.name} listo en el buzón`);
+    local.delete(id); pending.delete(id); render(); toast(`✓ ${file.name} listo en el buzón`);
   } catch (e){
-    console.error(e); local.delete(id);
+    console.error(e); local.delete(id); pending.delete(id);
     toast(`Error subiendo ${file.name}`);
     if (e.code === "permission-denied") showRulesBanner();
     const it = items.get(id); if (it) deleteItem(it).catch(()=>{});
@@ -412,7 +447,7 @@ async function downloadItem(it){
   local.set(it.id, { down: 0 }); render();
   try{
     await pool(n, 4, async i => {
-      const s = await getDoc(doc(db, CHUNKS, `${it.id}_${i}`));
+      const s = await retry(() => getDoc(doc(db, CHUNKS, `${it.id}_${i}`)));
       if (!s.exists()) throw new Error("Falta una parte del archivo");
       parts[i] = await decrypt(s.data().data.toUint8Array());
       done++; local.set(it.id, { down: done/n }); render();
@@ -423,6 +458,7 @@ async function downloadItem(it){
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     toast(`↓ ${it.meta.name}`);
+    if ($("autoDel").checked){ setTimeout(() => deleteItem(it).catch(()=>{}), 4000); }
   } catch(e){ console.error(e); toast("No se pudo descargar: " + (e.message||"error")); }
   local.delete(it.id); render();
 }
@@ -479,6 +515,8 @@ $("noteBtn").addEventListener("click", sendText);
 $("noteTxt").addEventListener("keydown", e => { if (e.key==="Enter" && (e.ctrlKey||e.metaKey)){ e.preventDefault(); sendText(); } });
 $("ttlSel").value = lsGet("hetdrop_ttl") || "86400000";
 $("ttlSel").addEventListener("change", e => lsSet("hetdrop_ttl", e.target.value));
+$("autoDel").checked = lsGet("hetdrop_autodel") === "1";
+$("autoDel").addEventListener("change", e => lsSet("hetdrop_autodel", e.target.checked ? "1" : "0"));
 
 // ── SETUP / AJUSTES ────────────────────────────────────────────────────
 function openSetup(){
